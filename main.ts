@@ -3,7 +3,7 @@
 // directory and writes dossier.json with the kit's own makefun-game library, so
 // the grader and the local run agree byte for byte.
 
-import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -22,8 +22,12 @@ const GATE_CAPS: DossierCaps = {
 };
 
 function handIn(): void {
-  rmSync(target, { recursive: true, force: true });
+  // The output directory is the grader's mount point: it can be written into but
+  // never removed, renamed or chmodded. So it is emptied, never replaced.
   mkdirSync(target, { recursive: true });
+  for (const entry of readdirSync(target)) {
+    rmSync(join(target, entry), { recursive: true, force: true });
+  }
 
   const gameTree = join(root, 'game');
   if (!existsSync(join(gameTree, 'index.html'))) {
@@ -39,6 +43,8 @@ function handIn(): void {
   const dossier = buildDossier(target, GATE_CAPS);
   const dossierPath = join(target, 'dossier.json');
   writeFileSync(dossierPath, dossier);
+  // The gate reads the output as another user: pin the mode instead of trusting umask.
+  chmodSync(dossierPath, 0o644);
   console.log(`dossier.json written: ${statSync(dossierPath).size} bytes`);
 }
 
